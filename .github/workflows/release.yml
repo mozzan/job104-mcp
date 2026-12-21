@@ -86,7 +86,7 @@ jobs:
         run: |
           npx -y @anthropic-ai/mcpb validate manifest.json
           npx -y @anthropic-ai/mcpb pack .
-          mv job104-mcp.mcpb job104-mcp-v$VERSION.mcpb
+          mv tw-job-mcp.mcpb tw-job-mcp-v$VERSION.mcpb
 
       - name: Create GitHub Release
         env:
@@ -94,7 +94,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.VERSION }}
-          name: "job104-mcp v${{ env.VERSION }}"
+          name: "tw-job-mcp v${{ env.VERSION }}"
           generate_release_notes: true
           files: |
             *.mcpb

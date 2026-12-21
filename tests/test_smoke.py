@@ -8,12 +8,12 @@ from packaging.requirements import Requirement
 def test_package_imports():
     import job104_mcp
     # __version__ is single-sourced from package metadata, not hardcoded
-    assert job104_mcp.__version__ == version("job104-mcp")
+    assert job104_mcp.__version__ == version("tw-job-mcp")
 
 
 def test_mcp_requirement_excludes_versions_without_fastmcp():
     # server.py imports mcp.server.fastmcp, which mcp 2.0 removed. A fresh
-    # `uvx job104-mcp` resolves deps from this spec (not uv.lock), so an
+    # `uvx tw-job-mcp` resolves deps from this spec (not uv.lock), so an
     # unbounded spec installs mcp 2.x and the server dies on import.
     pyproject = Path(__file__).parent.parent / "pyproject.toml"
     deps = tomllib.loads(pyproject.read_text())["project"]["dependencies"]

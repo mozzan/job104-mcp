@@ -1,108 +1,109 @@
-# job104-mcp
+# tw-job-mcp
 
-An MCP server for searching [104 人力銀行](https://www.104.com.tw) job listings with
-natural-language filters. Works with any MCP client — Claude, Cursor, Windsurf, Cline,
-Zed, VS Code, and others.
+[繁體中文](README.zh-TW.md)
 
-> **Disclaimer:** This is an unofficial, educational/personal-use tool. It is **not
-> affiliated with, endorsed by, or sponsored by 104 Corporation**. It calls 104's
-> public web endpoints; please respect 104's Terms of Service and use it at a
-> reasonable, low frequency. No scraped job data is distributed with this project.
+Search Taiwan job listings from an MCP client. `tw-job-mcp` connects to [1111 Job Bank](https://www.1111.com.tw/) over HTTP. A separate entry point connects to [104 Job Bank](https://www.104.com.tw/). Each server provides job search, posting details, and area and job category lookup.
 
-## How it works
+## Quick start
 
-104 sits behind Cloudflare bot protection — a plain HTTP request to its JSON API
-returns 403. This server uses [`curl_cffi`](https://github.com/lexiforest/curl_cffi)
-with `impersonate="chrome"` to match a real browser's TLS fingerprint, so the same
-public endpoints return their normal JSON.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.11 or later. Clone the repository and start the 1111 server.
 
-When Cloudflare rejects even that (104 tightened its rules in late 2026), the server
-falls back to a headless Chrome/Edge already installed on your machine: it opens
-104 in the background and runs the same requests from inside that page. This adds
-~1–2 s to the first call and needs Chrome, Edge, Chromium or Brave installed — set
-`JOB104_CHROME=/path/to/browser` if yours isn't found automatically. The AI sees clean structured results; the
-104 category/area codes are resolved from Chinese names automatically.
+```sh
+git clone https://github.com/NelsonYou1026/tw-job-mcp.git
+cd tw-job-mcp
+uv run --locked tw-job-mcp
+```
 
-## Prerequisite: install uv
+The command starts a stdio MCP server and waits for an MCP client. Use `uv run --locked job104-mcp` for 104. The `job1111-mcp` command is also available for 1111.
 
-Every install path runs the server through [uv](https://docs.astral.sh/uv/), so it must
-be installed first (`uvx` ships with uv):
+## Connect an MCP client
 
-    # macOS / Linux
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    # Windows (PowerShell)
-    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+Add this JSON to a client that uses the `mcpServers` configuration format. Replace `/absolute/path/to/tw-job-mcp` with the path to your clone. Keep the entry for each job board you want to use.
 
-## Install in any MCP client (Cursor, Windsurf, Cline, Zed, VS Code, …)
-
-MCP is an open protocol, so any MCP-capable client works — not just Claude. Add this to
-the client's MCP config (e.g. Cursor's `~/.cursor/mcp.json`); the `command`/`args` form is
-what most clients accept:
-
-    {
-      "mcpServers": {
-        "job104": { "command": "uvx", "args": ["job104-mcp@latest"] }
-      }
+```json
+{
+  "mcpServers": {
+    "job1111": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/tw-job-mcp", "run", "--locked", "tw-job-mcp"]
+    },
+    "job104": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/tw-job-mcp", "run", "--locked", "job104-mcp"]
     }
+  }
+}
+```
 
-## Install in Claude Code (User scope)
+Reload the client's MCP configuration. If the client cannot find `uv`, use its absolute path in `command`. Use separate client entries for 1111 and 104 so you can select the desired job board.
 
-    claude mcp add job104 -s user -- uvx job104-mcp@latest
+For Claude Desktop, you can also build a local extension. With Node.js and `npx` installed, run the commands below in the repository and import the resulting `tw-job-mcp.mcpb` file in Claude Desktop. The bundle starts 1111.
 
-Or from a local clone (no PyPI required):
+```sh
+npx --yes @anthropic-ai/mcpb validate manifest.json
+npx --yes @anthropic-ai/mcpb pack .
+```
 
-    claude mcp add job104 -- uv run --project /absolute/path/to/job104-mcp -m job104_mcp
+## Search for jobs
 
-## Install in Claude Desktop (.mcpb bundle)
+In your MCP client, try asking:
 
-The `.mcpb` bundle is a Claude-Desktop-only convenience (other clients use the JSON config
-above). Download `job104-mcp-vX.Y.Z.mcpb` from the
-[Releases](https://github.com/mozzan/job104-mcp/releases) page and double-click it (or drag
-it into Claude Desktop → Settings → Extensions).
+> Use 1111 to find 10 full-time Python jobs in Taipei, sorted by newest. Show the title, company, pay, location, and link. Then look up the first posting's details.
 
-To build the bundle yourself:
+For clients that let you call tools directly, the steps below show the corresponding arguments.
 
-    npx @anthropic-ai/mcpb pack .   # produces job104-mcp.mcpb
+1. Optionally call `lookup_code` to find the job board's exact Chinese area or category name. Use `kind: "area"` for locations or `kind: "jobcat"` for categories. Pass the returned **name** to the search.
 
-## Run manually (stdio)
+   ```json
+   {"kind": "jobcat", "query": "軟體工程師"}
+   ```
 
-    uv run job104-mcp
-    # or
-    uv run python -m job104_mcp
+2. Call `search_jobs`. The response includes `total`, `page`, `has_next`, and `jobs`. If `has_next` is true, use the same arguments with `page` incremented by one.
 
-## Tools
+   ```json
+   {
+     "keyword": "Python",
+     "area": ["台北市"],
+     "job_type": "全職",
+     "sort": "date",
+     "page": 1,
+     "page_size": 10
+   }
+   ```
 
-- `search_jobs` — search with keyword, area, job category, salary floor, remote,
-  recency, experience, education, sort, paging. Use Chinese names for `area`/`jobcat`
-  (e.g. `["台北市大安區"]`, `["軟體工程師"]`); they resolve to 104 codes automatically.
-  Each result carries a `detail_id`.
-- `get_job_detail` — full posting for a `detail_id` from `search_jobs`.
-- `lookup_code` — resolve a job-category or area name to its 104 code.
+3. Call `get_job_detail` on the same job board. Replace `REPLACE_WITH_DETAIL_ID` with the `detail_id` from a search result.
 
-## Refresh code tables
+   ```json
+   {"detail_id": "REPLACE_WITH_DETAIL_ID"}
+   ```
 
-The bundled `jobcat.json` / `area.json` come from 104's public category tool. Regenerate:
+### 1111 search options
 
-    uv run python scripts/fetch_codes.py
+| Argument | Usage |
+| --- | --- |
+| `keyword` | Example `"Python"` |
+| `area`, `jobcat` | Arrays of Chinese names, such as `["台北市"]` and `["軟體工程師"]` |
+| `job_type` | `全職`, `兼職`, `工讀`, or `中高階` |
+| `salary_min` | Monthly pay threshold in TWD. The site may still include listings with negotiable pay. |
+| `remote`, `is_new` | Set `remote: true` for remote-eligible jobs, or omit it for all jobs. Set `is_new: true` for jobs from the past week. |
+| `exp_years`, `edu` | Experience in years is mapped to the site's ranges. Use Chinese education labels such as `大學` or `碩士`. |
+| `sort` | `relevance`, `date`, or `salary`. Defaults to `salary` when `salary_min` is set and `relevance` otherwise. |
+| `page`, `page_size` | Page numbers start at 1. The default page size is 20, with a range of 1–100. |
 
-## Tests
+1111 details include a `source` field. `job_page` means the posting page supplied structured data. `search_result` means the posting page was unavailable and the tool used a result found by the same server process within the past 15 minutes. If neither is available, search for the job again, then retry with its `detail_id`. In 1111 search results, `remote: 0` and `applied_count: 0` indicate unknown values.
 
-    uv run pytest            # fast unit tests
-    uv run pytest -m live    # hits the real 104 site
+104 uses its own area and category tables. Its `salary_min` favors salary sorting and does not guarantee a hard salary cutoff. The 104 entry point may require a locally installed Chrome, Edge, Chromium, or Brave.
 
-## Releasing (maintainer)
+## Development
 
-Releases are automated by `.github/workflows/release.yml`, triggered when the
-version in `pyproject.toml` changes on `main`. It publishes to PyPI, builds the
-`.mcpb` bundle, and attaches it to a GitHub Release.
+```sh
+uv run --locked python -m pytest           # Default tests, excluding live 104 tests
+uv run --locked python -m pytest -m live   # Live 104 tests
+uv run --locked python scripts/fetch_codes.py  # Refresh bundled 104 codes
+```
 
-One-time PyPI setup (uses [Trusted Publishing](https://docs.pypi.org/trusted-publishers/),
-no API token stored): on <https://pypi.org/manage/account/publishing/> add a pending
-publisher with project `job104-mcp`, owner `mozzan`, repo `job104-mcp`, workflow
-`release.yml`.
-
-To cut a release: bump `version` in `pyproject.toml`, commit to `main`.
+The [release workflow](.github/workflows/release.yml) runs on version bumps in `pyproject.toml` on `main`. It uses PyPI Trusted Publishing and attaches the 1111 MCPB bundle to the GitHub release. Configure PyPI with project `tw-job-mcp`, owner `NelsonYou1026`, repository `tw-job-mcp`, and workflow `release.yml` before the first release.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Provided as-is, without warranty.
+[MIT](LICENSE). This is an independent project. Its source is based on [mozzan/job104-mcp](https://github.com/mozzan/job104-mcp).
