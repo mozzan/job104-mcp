@@ -1,4 +1,31 @@
-# job104-mcp
+# tw-job-mcp
+
+台灣求職 MCP 伺服器，提供 1111 人力銀行與 104 人力銀行的職缺查詢。
+
+## 1111 人力銀行
+
+在專案目錄執行 `uv run tw-job-mcp`，或在 MCP 用戶端加入以下 stdio 設定（請換成實際專案路徑）。
+
+```json
+{
+  "mcpServers": {
+    "tw-job-mcp": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/tw-job-mcp", "run", "tw-job-mcp"]
+    }
+  }
+}
+```
+
+- `search_jobs` 支援關鍵字、地區、職類、薪資、全職／兼職／工讀／中高階、可遠距、近一週、年資、學歷、排序與分頁。例如 `{"keyword":"Python","area":["台北市"],"page_size":10}`。薪資門檻使用 1111 月薪篩選，結果可能包含面議職缺。年資依網站區間查詢。公開資料未提供可穩定對應的遠距狀態與確切應徵人數，列表的 `remote` 和 `applied_count` 以 `0` 表示未知。
+- `get_job_detail` 接受搜尋結果的 `detail_id`。若原始職缺頁提供結構化資料，`source` 為 `job_page`。若頁面要求驗證或缺少職缺資料，工具可回傳同一 MCP 程序最近 15 分鐘的搜尋資料，`source` 為 `search_result`，欄位以公開搜尋資料為準。若沒有可用資料，工具會回傳錯誤。
+- `lookup_code` 使用 1111 公開地區／職類表。例如 `{"kind":"jobcat","query":"軟體工程師"}`。
+
+1111 工具使用 HTTP 讀取公開搜尋頁、分類表和職缺頁，無須啟動瀏覽器。`uv run job1111-mcp` 也可啟動 1111 伺服器。
+
+Claude Desktop 可使用 `npx @anthropic-ai/mcpb pack .` 建立 `tw-job-mcp.mcpb`。
+
+## 104 人力銀行
 
 An MCP server for searching [104 人力銀行](https://www.104.com.tw) job listings with
 natural-language filters. Works with any MCP client — Claude, Cursor, Windsurf, Cline,
@@ -9,7 +36,7 @@ Zed, VS Code, and others.
 > public web endpoints; please respect 104's Terms of Service and use it at a
 > reasonable, low frequency. No scraped job data is distributed with this project.
 
-## How it works
+### How it works
 
 104 sits behind Cloudflare bot protection — a plain HTTP request to its JSON API
 returns 403. This server uses [`curl_cffi`](https://github.com/lexiforest/curl_cffi)
@@ -23,7 +50,7 @@ falls back to a headless Chrome/Edge already installed on your machine: it opens
 `JOB104_CHROME=/path/to/browser` if yours isn't found automatically. The AI sees clean structured results; the
 104 category/area codes are resolved from Chinese names automatically.
 
-## Prerequisite: install uv
+### Prerequisite: install uv
 
 Every install path runs the server through [uv](https://docs.astral.sh/uv/), so it must
 be installed first (`uvx` ships with uv):
@@ -33,7 +60,7 @@ be installed first (`uvx` ships with uv):
     # Windows (PowerShell)
     powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-## Install in any MCP client (Cursor, Windsurf, Cline, Zed, VS Code, …)
+### Install in any MCP client (Cursor, Windsurf, Cline, Zed, VS Code, …)
 
 MCP is an open protocol, so any MCP-capable client works — not just Claude. Add this to
 the client's MCP config (e.g. Cursor's `~/.cursor/mcp.json`); the `command`/`args` form is
@@ -45,32 +72,28 @@ what most clients accept:
       }
     }
 
-## Install in Claude Code (User scope)
+### Install in Claude Code (User scope)
 
     claude mcp add job104 -s user -- uvx job104-mcp@latest
 
 Or from a local clone (no PyPI required):
 
-    claude mcp add job104 -- uv run --project /absolute/path/to/job104-mcp -m job104_mcp
+    claude mcp add job104 -- uv run --project /absolute/path/to/tw-job-mcp -m job104_mcp
 
-## Install in Claude Desktop (.mcpb bundle)
+### Install in Claude Desktop (.mcpb bundle)
 
 The `.mcpb` bundle is a Claude-Desktop-only convenience (other clients use the JSON config
 above). Download `job104-mcp-vX.Y.Z.mcpb` from the
 [Releases](https://github.com/mozzan/job104-mcp/releases) page and double-click it (or drag
 it into Claude Desktop → Settings → Extensions).
 
-To build the bundle yourself:
-
-    npx @anthropic-ai/mcpb pack .   # produces job104-mcp.mcpb
-
-## Run manually (stdio)
+### Run manually (stdio)
 
     uv run job104-mcp
     # or
     uv run python -m job104_mcp
 
-## Tools
+### Tools
 
 - `search_jobs` — search with keyword, area, job category, salary floor, remote,
   recency, experience, education, sort, paging. Use Chinese names for `area`/`jobcat`
@@ -79,13 +102,13 @@ To build the bundle yourself:
 - `get_job_detail` — full posting for a `detail_id` from `search_jobs`.
 - `lookup_code` — resolve a job-category or area name to its 104 code.
 
-## Refresh code tables
+### Refresh code tables
 
 The bundled `jobcat.json` / `area.json` come from 104's public category tool. Regenerate:
 
     uv run python scripts/fetch_codes.py
 
-## Tests
+### Tests
 
     uv run pytest            # fast unit tests
     uv run pytest -m live    # hits the real 104 site
@@ -98,7 +121,7 @@ version in `pyproject.toml` changes on `main`. It publishes to PyPI, builds the
 
 One-time PyPI setup (uses [Trusted Publishing](https://docs.pypi.org/trusted-publishers/),
 no API token stored): on <https://pypi.org/manage/account/publishing/> add a pending
-publisher with project `job104-mcp`, owner `mozzan`, repo `job104-mcp`, workflow
+publisher with project `tw-job-mcp`, owner `NelsonYou1026`, repo `tw-job-mcp`, workflow
 `release.yml`.
 
 To cut a release: bump `version` in `pyproject.toml`, commit to `main`.
